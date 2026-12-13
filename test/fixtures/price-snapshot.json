@@ -1,0 +1,198 @@
+{
+  "index": {
+    "v": 1,
+    "generatedAt": "2026-10-25T11:54:00+00:00",
+    "sets": {
+      "019e86ff-9532-7a17-b55f-90eb2305cda9": {
+        "n": "太晶盛聚",
+        "c": "CSV9.5C",
+        "l": "zh-CN",
+        "d": "2026-06-12",
+        "k": 601,
+        "i": "https://jihuanshe-r2-imagex.jihuanshe.com/pkm/packs/images/2026060224c685564ad7381aba1cf9743cf7964b.jpeg",
+        "e": "gen-8",
+        "ty": "booster",
+        "h": 2518490.76,
+        "f": "c1",
+        "x": 0
+      },
+      "019b163a-3790-7a49-abd3-522d78b910f0": {
+        "n": "横空出世 赫",
+        "c": "CSM1aC",
+        "l": "zh-CN",
+        "d": "2022-10-28",
+        "k": 331,
+        "i": "https://jihuanshe-r2-imagex.jihuanshe.com/pkm/packs/images/2023-06-12-14-53-34-TSiK3UY9VNl0FQFuUTMsO7Zpgd2dUYGdnIEFn6to.png",
+        "e": "gen-7",
+        "ty": "booster",
+        "h": 107631.95,
+        "f": "c1",
+        "x": 1
+      }
+    }
+  },
+  "chunks": [
+    {
+      "set": {
+        "uuid": "019e86ff-9532-7a17-b55f-90eb2305cda9",
+        "n": "太晶盛聚",
+        "c": "CSV9.5C",
+        "l": "zh-CN",
+        "d": "2026-06-12",
+        "k": 601,
+        "i": "https://jihuanshe-r2-imagex.jihuanshe.com/pkm/packs/images/2026060224c685564ad7381aba1cf9743cf7964b.jpeg",
+        "e": "gen-8",
+        "ty": "booster",
+        "h": 2518490.76,
+        "f": "c1",
+        "x": 0
+      },
+      "cards": [
+        {
+          "u": "019ea856-377e-7d13-bfdd-3334406b1e56",
+          "n": "雷伊布",
+          "no": "CSV9.5C-057/208",
+          "r": "R",
+          "f": "",
+          "p": {
+            "jhs": {
+              "a": 0.55,
+              "c": "CNY",
+              "d": "2026-10-24",
+              "e": 53
+            }
+          },
+          "ni": {
+            "zh-CN": "雷伊布",
+            "zh-TW": "雷伊布",
+            "ja-JP": "サンダース",
+            "en-US": "Jolteon"
+          }
+        },
+        {
+          "u": "019ea833-87e0-727a-828a-dbbe10828cd1",
+          "n": "雷伊布",
+          "no": "CSV9.5C-057/208",
+          "r": "R",
+          "f": "精灵球闪",
+          "p": {
+            "jhs": {
+              "a": 5.22,
+              "c": "CNY",
+              "d": "2026-10-24",
+              "e": 104
+            }
+          },
+          "ni": {
+            "zh-CN": "雷伊布",
+            "zh-TW": "雷伊布",
+            "ja-JP": "サンダース",
+            "en-US": "Jolteon"
+          }
+        },
+        {
+          "u": "019ea81c-f365-7862-9c13-5a62c707ec58",
+          "n": "雷伊布",
+          "no": "CSV9.5C-057/208",
+          "r": "R",
+          "f": "大师球闪",
+          "p": {
+            "jhs": {
+              "a": 33.81,
+              "c": "CNY",
+              "d": "2026-10-24",
+              "e": 57
+            }
+          },
+          "ni": {
+            "zh-CN": "雷伊布",
+            "zh-TW": "雷伊布",
+            "ja-JP": "サンダース",
+            "en-US": "Jolteon"
+          }
+        },
+        {
+          "u": "019ea83f-9740-764f-a9f4-528c7acaa45c",
+          "n": "雷伊布ex",
+          "no": "CSV9.5C-230/208",
+          "r": "SAR",
+          "f": "",
+          "p": {
+            "jhs": {
+              "a": 64.96,
+              "c": "CNY",
+              "d": "2026-10-24",
+              "e": 689
+            }
+          },
+          "ni": {
+            "zh-CN": "雷伊布ex",
+            "zh-TW": "雷伊布ex",
+            "ja-JP": "サンダースex",
+            "en-US": "Jolteon ex"
+          }
+        }
+      ]
+    },
+    {
+      "set": {
+        "uuid": "019b163a-3790-7a49-abd3-522d78b910f0",
+        "n": "横空出世 赫",
+        "c": "CSM1aC",
+        "l": "zh-CN",
+        "d": "2022-10-28",
+        "k": 331,
+        "i": "https://jihuanshe-r2-imagex.jihuanshe.com/pkm/packs/images/2023-06-12-14-53-34-TSiK3UY9VNl0FQFuUTMsO7Zpgd2dUYGdnIEFn6to.png",
+        "e": "gen-7",
+        "ty": "booster",
+        "h": 107631.95,
+        "f": "c1",
+        "x": 1
+      },
+      "cards": [
+        {
+          "u": "019a7700-44e6-776e-a1fb-84d0540461a5",
+          "n": "小火龙",
+          "no": "CSM1aC-002",
+          "r": "C",
+          "f": "闪",
+          "p": {
+            "jhs": {
+              "a": 3.46,
+              "c": "CNY",
+              "d": "2026-10-22",
+              "e": 13
+            }
+          },
+          "ni": {
+            "zh-CN": "小火龙",
+            "zh-TW": "小火龍",
+            "ja-JP": "ヒトカゲ",
+            "en-US": "Charmander"
+          }
+        },
+        {
+          "u": "019a7700-44e6-76b2-bfdb-54b061258897",
+          "n": "小火龙",
+          "no": "CSM1aC-002",
+          "r": "C",
+          "f": "",
+          "p": {
+            "jhs": {
+              "a": 0.67,
+              "c": "CNY",
+              "d": "2026-10-24",
+              "e": 34
+            }
+          },
+          "ni": {
+            "zh-CN": "小火龙",
+            "zh-TW": "小火龍",
+            "ja-JP": "ヒトカゲ",
+            "en-US": "Charmander"
+          }
+        }
+      ]
+    }
+  ]
+}

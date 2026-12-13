@@ -1,0 +1,9 @@
+{
+  "name": "ptcg-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "简中 PTCG 个人卡册与卡组工具",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node server.mjs", "start:lan": "node server.mjs --lan", "test": "node --test test/*.test.mjs" }
+}

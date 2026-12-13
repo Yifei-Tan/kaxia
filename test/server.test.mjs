@@ -1,0 +1,132 @@
+import {createTestFetch} from './auth-client.mjs';
+const fetch=createTestFetch();
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync,readdirSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+test('本地服务：持久化、冲突保护、卡组 CRUD、恢复事务与来源防护',async()=>{
+  const dir=mkdtempSync(path.join(os.tmpdir(),'ptcg-test-'));
+  const base='http://127.0.0.1:14327';let child,token;
+  async function start(){
+    child=spawn(process.execPath,['--import','./test/mock-source.mjs','server.mjs'],{cwd:fileURLToPath(new URL('..',import.meta.url)),env:{...process.env,PORT:'14327',PTCG_DATA_DIR:dir},stdio:['ignore','pipe','pipe']});
+    await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('server start timeout')),10000);child.stdout.on('data',data=>{if(String(data).includes('14327')){clearTimeout(timer);resolve();}});child.once('exit',()=>{clearTimeout(timer);reject(new Error('server exited'));});});
+    token=await fetch(base+'/api/session').then(r=>r.json()).then(j=>j.token);
+  }
+  async function stop(){if(!child||child.exitCode!==null)return;await new Promise(resolve=>{child.once('exit',resolve);child.kill();});}
+  async function request(url,data,method='POST',headers={}){
+    const r=await fetch(base+url,data===undefined?{}:{method,headers:{'content-type':'application/json','x-ptcg-token':token,...headers},body:JSON.stringify(data)});
+    return {status:r.status,data:await r.json()};
+  }
+  const c={id:'CSM1AC-001',setCode:'CSM1aC',number:'001',name:'飞天螳螂',language:'zh-CN',image:'https://tcg.mik.moe/static/img/CSM1aC/001.png'};
+  try{
+    await start();
+    assert.equal((await fetch(base)).status,200);
+    let r=await request('/api/restore',{revision:0,backup:{schemaVersion:1,cards:[c],collection:{[c.id]:2},decks:[]}});assert.equal(r.status,200);let rev=r.data.revision;
+    assert.equal(readdirSync(path.join(dir,'accounts',readdirSync(path.join(dir,'accounts'))[0])).filter(f=>f.startsWith('before-restore')).length,1);
+    r=await request('/api/collection',{id:c.id,quantity:3,revision:rev},'PUT');assert.equal(r.data.collection[c.id],3);rev=r.data.revision;
+    assert.equal((await request('/api/collection',{id:c.id,quantity:4,revision:rev-1},'PUT')).status,409);
+    r=await request('/api/decks',{revision:rev,name:'测试构筑',notes:'缺牌允许保存',entries:[{id:c.id,quantity:2},{id:c.id,quantity:2}]});
+    assert.equal(r.status,200);assert.equal(r.data.decks[0].entries[0].quantity,4);assert.equal(r.data.collection[c.id],3);rev=r.data.revision;const id=r.data.savedDeckId;
+    r=await request('/api/decks/'+id,{revision:rev,name:'修改构筑',notes:'',entries:[{id:c.id,quantity:5}]},'PUT');assert.equal(r.data.decks[0].name,'修改构筑');rev=r.data.revision;
+    const preview=await request('/api/import-preview',{text:'2 飞天螳螂 CSM1aC 001\n错误行\n1 错误卡名 CSM1aC 001'});
+    assert.deepEqual(preview.data.rows.map(r=>r.status),['resolved','error','conflict']);
+    assert.equal((await request('/api/collection',{id:c.id,quantity:-1,revision:rev},'PUT')).status,400);
+    assert.equal((await request('/api/collection',{id:c.id,quantity:3,revision:rev},'PUT',{'x-ptcg-token':'bad'})).status,403);
+    assert.equal((await request('/api/collection',{id:c.id,quantity:3,revision:rev},'PUT',{origin:'https://evil.example'})).status,403);
+    const backup=(await request('/api/backup')).data;
+    const stats=await request('/api/import-url-preview',{url:'https://tcg.mik.moe/decks/329/cards'});
+    assert.equal(stats.status,200);assert.equal(stats.data.kind,'statistics');assert.equal(stats.data.items[0].quantity,0);assert.equal(stats.data.items[0].average,2.95);
+    assert.equal((await request('/api/state')).data.cards.find(c=>c.id==='CSV8C-159').name,'多龙巴鲁托ex');
+    assert.equal((await request('/api/state')).data.revision,rev);
+    const category=await request('/api/import-url-preview',{url:'https://tcg.mik.moe/decks/329?all=true'});
+    assert.equal(category.status,200);assert.equal(category.data.kind,'category');assert.equal(category.data.name,'多龙巴鲁托');assert.equal(category.data.rows,undefined);assert.equal(category.data.choices[0].url,'https://tcg.mik.moe/decks/list/676815');
+    const remote=await request('/api/import-url-preview',{url:'https://tcg.mik.moe/decks/list/329?all=true'});
+    assert.equal(remote.status,200);assert.equal(remote.data.total,7);
+    assert.equal(remote.data.rows[0].card.summaryOnly,undefined); // Cached full card is preserved.
+    assert.equal(remote.data.rows[2].card.id,'CSVE1C-WAT');
+    const afterPreview=(await request('/api/state')).data;
+    assert.equal(afterPreview.revision,rev);assert.deepEqual(afterPreview.collection,backup.collection);assert.equal(afterPreview.decks.length,backup.decks.length);
+    assert.equal((await request('/api/import-url-preview',{url:'https://example.com/decks/329'})).status,400);
+    assert.equal((await request('/api/import-url-preview',{url:'https://tcg.mik.moe/decks/list/330'})).status,502);
+    const imported=await request('/api/decks',{revision:rev,name:remote.data.name,notes:'导入来源：'+remote.data.source.url,entries:remote.data.rows.map(r=>({id:r.id,quantity:r.quantity}))});
+    assert.equal(imported.status,200);assert.equal(imported.data.decks.find(d=>d.id===imported.data.savedDeckId).entries.length,2);
+    assert.equal(imported.data.collection[c.id],3);rev=imported.data.revision;
+    const removed=await request('/api/decks/'+imported.data.savedDeckId,{revision:rev},'DELETE');rev=removed.data.revision;
+    assert.equal((await request('/api/restore',{revision:rev,backup:{...backup,cards:[]}})).status,400);
+    assert.equal((await request('/api/state')).data.revision,rev);
+    await stop();await start();assert.equal((await request('/api/state')).data.decks[0].name,'修改构筑');
+    r=await request('/api/decks/'+id,{revision:rev},'DELETE');assert.equal(r.data.decks.length,0);rev=r.data.revision;
+    r=await request('/api/restore',{revision:rev,backup});assert.equal(r.status,200);assert.equal(r.data.decks[0].name,'修改构筑');
+    rev=r.data.revision;
+    const beforeBatch=(await request('/api/state')).data;
+    assert.equal((await request('/api/collection-batch',{revision:rev-1,entries:[{id:c.id,quantity:1}]})).status,409);
+    assert.equal((await request('/api/collection-batch',{revision:rev,entries:[{id:c.id,quantity:1},{id:'UNKNOWN-001',quantity:1}]})).status,400);
+    assert.equal((await request('/api/collection-batch',{revision:rev,entries:[{id:c.id,quantity:1},{id:'CSVE1C-WAT',quantity:10000}]})).status,400);
+    assert.deepEqual((await request('/api/state')).data.collection,beforeBatch.collection);
+    r=await request('/api/collection-batch',{revision:rev,entries:[{id:c.id,quantity:2},{id:c.id,quantity:1}]});
+    assert.equal(r.status,200);assert.equal(r.data.collection[c.id],beforeBatch.collection[c.id]+3);
+    assert.equal(r.data.revision,rev+1);
+    rev=r.data.revision;
+    const quantityBeforeMarks=r.data.collection[c.id];
+    r=await request('/api/collection-marks',{id:c.id,ball:true,masterBall:true,revision:rev},'PUT');assert.equal(r.status,200);assert.equal(r.data.collection[c.id],quantityBeforeMarks);assert.deepEqual(r.data.collectionMarks[c.id],{ball:true,masterBall:true});rev=r.data.revision;
+    assert.equal((await request('/api/collection-marks',{id:c.id,ball:false,masterBall:false,revision:rev-1},'PUT')).status,409);
+    assert.equal((await request('/api/collection-marks',{id:c.id,ball:'yes',masterBall:false,revision:rev},'PUT')).status,400);
+    assert.equal((await request('/api/collection-marks',{id:'UNKNOWN',ball:true,masterBall:false,revision:rev},'PUT')).status,400);
+    const markedBackup=(await request('/api/backup')).data;
+    await stop();await start();assert.deepEqual((await request('/api/state')).data.collectionMarks[c.id],{ball:true,masterBall:true});
+    r=await request('/api/collection-marks',{id:c.id,ball:false,masterBall:false,revision:rev},'PUT');rev=r.data.revision;assert.equal(r.data.collectionMarks[c.id],undefined);
+    r=await request('/api/restore',{revision:rev,backup:markedBackup});assert.equal(r.status,200);rev=r.data.revision;assert.deepEqual(r.data.collectionMarks[c.id],{ball:true,masterBall:true});
+    const badMarks={...markedBackup,collectionMarks:{[c.id]:{ball:'true',masterBall:false}}};assert.equal((await request('/api/restore',{revision:rev,backup:badMarks})).status,400);
+    const legacyBackup={...markedBackup};delete legacyBackup.collectionMarks;
+    r=await request('/api/restore',{revision:rev,backup:legacyBackup});assert.equal(r.status,200);assert.deepEqual(r.data.collectionMarks,{});assert.equal(r.data.collection[c.id],quantityBeforeMarks);
+    rev=r.data.revision;
+    const beforeValue=r.data.collection[c.id];
+    r=await request('/api/collection',{id:c.id,quantity:beforeValue+1,valuable:true,revision:rev},'PUT');assert.equal(r.status,200);rev=r.data.revision;assert.ok(r.data.valueCards.includes(c.id));assert.equal(r.data.collection[c.id],beforeValue+1);
+    assert.equal((await request('/api/value-cards',{id:c.id,valuable:false,revision:rev-1},'PUT')).status,409);
+    assert.equal((await request('/api/value-cards',{id:c.id,valuable:'yes',revision:rev},'PUT')).status,400);
+    r=await request('/api/value-cards',{id:c.id,valuable:false,revision:rev},'PUT');rev=r.data.revision;assert.equal(r.data.valueCards.length,0);assert.equal(r.data.collection[c.id],beforeValue+1);
+    r=await request('/api/collection-batch',{entries:[{id:c.id,quantity:2,valuable:true}],revision:rev});assert.equal(r.status,200);rev=r.data.revision;assert.ok(r.data.valueCards.includes(c.id));assert.equal(r.data.collection[c.id],beforeValue+3);
+    r=await request('/api/collection',{id:c.id,quantity:beforeValue+3,valuable:false,revision:rev},'PUT');rev=r.data.revision;assert.ok(r.data.valueCards.includes(c.id));
+    const valuableBackup=(await request('/api/backup')).data;
+    await stop();await start();assert.ok((await request('/api/state')).data.valueCards.includes(c.id));
+    assert.equal((await request('/api/restore',{revision:rev,backup:{...valuableBackup,valueCards:['UNKNOWN']}})).status,400);
+    const oldBackup={...valuableBackup};delete oldBackup.valueCards;
+    r=await request('/api/restore',{revision:rev,backup:oldBackup});assert.equal(r.status,200);rev=r.data.revision;assert.deepEqual(r.data.valueCards,[]);
+    r=await request('/api/restore',{revision:rev,backup:valuableBackup});assert.equal(r.status,200);assert.ok(r.data.valueCards.includes(c.id));assert.equal(r.data.collection[c.id],beforeValue+3);
+    const beforePromo=(await request('/api/state')).data;
+    const promo=await request('/api/lookup',{code:'promo 004/30th-p'});
+    assert.equal(promo.status,200);assert.equal(promo.data.name,'菊草叶');assert.equal(promo.data.id,'30THP-004');
+    const directPromo=await request('/api/lookup',{code:'30thP 004'});assert.equal(directPromo.data.id,promo.data.id);
+    const promoPreview=await request('/api/import-preview',{text:'2 菊草叶 PROMO 004/30th-P'});
+    assert.equal(promoPreview.data.rows[0].status,'resolved');assert.equal(promoPreview.data.rows[0].id,promo.data.id);
+    const afterPromo=(await request('/api/state')).data;
+    assert.equal(afterPromo.revision,beforePromo.revision);assert.deepEqual(afterPromo.collection,beforePromo.collection);
+    const promoBackup=(await request('/api/backup')).data;
+    const restoredPromo=await request('/api/restore',{revision:afterPromo.revision,backup:promoBackup});
+    assert.equal(restoredPromo.status,200);assert.equal(restoredPromo.data.cards.find(c=>c.id===promo.data.id).number,'004');
+    assert.deepEqual(restoredPromo.data.standardFormat.allowedMarks,['G','H','I','J']);
+    assert.equal(restoredPromo.data.cards.find(c=>c.id===promo.data.id).regulationMark,'J');
+    assert.equal((await request('/api/lookup',{code:'CSVE1C WAT'})).data.regulationMark,null);
+    const beforeMarks=(await request('/api/state')).data;
+    assert.equal((await request('/api/regulation-refresh',{})).status,202);
+    let markJob;
+    for(let i=0;i<100;i++){markJob=(await request('/api/regulation-refresh-status',{})).data;if(markJob.status!=='running')break;await new Promise(r=>setTimeout(r,100));}
+    assert.equal(markJob.status,'complete');assert.equal(markJob.updated,1,JSON.stringify({markJob,cards:beforeMarks.cards.map(c=>({id:c.id,mark:c.regulationMark}))}));
+    const afterMarks=(await request('/api/state')).data;
+    assert.equal(afterMarks.cards.find(c=>c.id==='CSVE1C-WAT').regulationMark,null);
+    assert.deepEqual(afterMarks.collection,beforeMarks.collection);assert.deepEqual(afterMarks.decks,beforeMarks.decks);assert.equal(afterMarks.revision,beforeMarks.revision);
+    const markBackup=(await request('/api/backup')).data;
+    const markRestore=await request('/api/restore',{revision:afterMarks.revision,backup:markBackup});assert.equal(markRestore.status,200);
+    assert.equal(markRestore.data.cards.find(c=>c.id==='CSVE1C-WAT').regulationMark,null);
+    assert.deepEqual(markRestore.data.standardFormat.allowedMarks,['G','H','I','J']);
+  }finally{
+    await stop();
+    const tempRoot=path.resolve(os.tmpdir())+path.sep;
+    if(!path.resolve(dir).startsWith(tempRoot+'ptcg-test-'))throw new Error('临时目录校验失败，停止清理');
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
